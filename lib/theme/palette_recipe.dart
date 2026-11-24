@@ -33,9 +33,9 @@ enum Harmony {
   /// blue-violet for today.
   celestial(120, 40, 20),
 
-  /// Neon signage over a midnight sky: electric yellow, glowing orange
-  /// and neon red, with midnight indigo nearly opposite for today.
-  neon(-40, -70, 185);
+  /// Northern lights over dark pines: aurora emerald, arctic sky blue
+  /// and rose-orchid, with soft aurora lavender for today.
+  aurora(80, 195, 135);
 
   const Harmony(this.first, this.second, this.today);
 

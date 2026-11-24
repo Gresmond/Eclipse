@@ -357,36 +357,34 @@ final winterSolsticePalette = const PaletteRecipe(
   accentSource: PaletteSource.done,
 ).build();
 
-final electricDawnPalette = const PaletteRecipe(
-  name: 'Electric Dawn',
+final auroraDawnPalette = const PaletteRecipe(
+  name: 'Aurora Dawn',
   brightness: Brightness.light,
-  // Pale blue-lavender surfaces derived from the midnight-indigo today.
-  // Slightly softened neon fire: electric yellow done, glowing orange other,
-  // neon red missed, midnight indigo today.
-  keyHue: 95,
-  statusChroma: 0.15,
-  statusLightness: 0.75,
-  harmony: Harmony.neon,
-  vivid: true,
-  softness: 0.15,
-  lightnessSpread: 0.02,
-  surfaceSource: PaletteSource.today,
-  accentSource: PaletteSource.today,
+  // Frosted mint-sage surfaces derived from the emerald status.
+  // Northern lights: aurora emerald done, arctic sky blue other,
+  // rose-orchid missed, soft aurora lavender today.
+  keyHue: 155,
+  statusChroma: 0.10,
+  statusLightness: 0.69,
+  harmony: Harmony.aurora,
+  todayChroma: 0.08,
+  surfaceSource: PaletteSource.done,
+  accentSource: PaletteSource.done,
 ).build();
 
-final midnightNeonPalette = const PaletteRecipe(
-  name: 'Midnight Neon',
+final auroraNightPalette = const PaletteRecipe(
+  name: 'Aurora Night',
   brightness: Brightness.dark,
-  // Deep midnight indigo surfaces derived from today, as in Electric Dawn.
-  keyHue: 95,
-  statusChroma: 0.15,
-  statusLightness: 0.75,
-  harmony: Harmony.neon,
-  vivid: true,
-  softness: 0.15,
-  lightnessSpread: 0.02,
-  surfaceSource: PaletteSource.today,
-  accentSource: PaletteSource.today,
+  // Deep northern-pine emerald surfaces derived from the emerald status,
+  // lifted slightly so the pine green reads clearly instead of near-black.
+  surfaceLift: 0.06,
+  keyHue: 155,
+  statusChroma: 0.12,
+  statusLightness: 0.69,
+  harmony: Harmony.aurora,
+  todayChroma: 0.08,
+  surfaceSource: PaletteSource.done,
+  accentSource: PaletteSource.done,
 ).build();
 
 // A close red/rose harmony: lightness separates the three statuses even
@@ -429,7 +427,7 @@ final palettePairs = [
   (morningPastelPalette, eveningPastelPalette),
   (solarEclipsePalette, lunarEclipsePalette),
   (summerSolsticePalette, winterSolsticePalette),
-  (electricDawnPalette, midnightNeonPalette),
+  (auroraDawnPalette, auroraNightPalette),
   (plutosHeartbreakPalette, plutosRevengePalette),
   (sunrisePalette, sunsetPalette),
   (orchardDawnPalette, orchardDuskPalette),
