@@ -357,6 +357,38 @@ final winterSolsticePalette = const PaletteRecipe(
   accentSource: PaletteSource.done,
 ).build();
 
+final electricDawnPalette = const PaletteRecipe(
+  name: 'Electric Dawn',
+  brightness: Brightness.light,
+  // Pale blue-lavender surfaces derived from the midnight-indigo today.
+  // Slightly softened neon fire: electric yellow done, glowing orange other,
+  // neon red missed, midnight indigo today.
+  keyHue: 95,
+  statusChroma: 0.15,
+  statusLightness: 0.75,
+  harmony: Harmony.neon,
+  vivid: true,
+  softness: 0.15,
+  lightnessSpread: 0.02,
+  surfaceSource: PaletteSource.today,
+  accentSource: PaletteSource.today,
+).build();
+
+final midnightNeonPalette = const PaletteRecipe(
+  name: 'Midnight Neon',
+  brightness: Brightness.dark,
+  // Deep midnight indigo surfaces derived from today, as in Electric Dawn.
+  keyHue: 95,
+  statusChroma: 0.15,
+  statusLightness: 0.75,
+  harmony: Harmony.neon,
+  vivid: true,
+  softness: 0.15,
+  lightnessSpread: 0.02,
+  surfaceSource: PaletteSource.today,
+  accentSource: PaletteSource.today,
+).build();
+
 // A close red/rose harmony: lightness separates the three statuses even
 // when their hues look alike. Every surface, ink and gradient still comes
 // from the four main colours through the shared palette derivation.
@@ -397,6 +429,7 @@ final palettePairs = [
   (morningPastelPalette, eveningPastelPalette),
   (solarEclipsePalette, lunarEclipsePalette),
   (summerSolsticePalette, winterSolsticePalette),
+  (electricDawnPalette, midnightNeonPalette),
   (plutosHeartbreakPalette, plutosRevengePalette),
   (sunrisePalette, sunsetPalette),
   (orchardDawnPalette, orchardDuskPalette),

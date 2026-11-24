@@ -31,7 +31,11 @@ enum Harmony {
 
   /// A deep-space sky: royal blue, ruby red and violet, with a brighter
   /// blue-violet for today.
-  celestial(120, 40, 20);
+  celestial(120, 40, 20),
+
+  /// Neon signage over a midnight sky: electric yellow, glowing orange
+  /// and neon red, with midnight indigo nearly opposite for today.
+  neon(-40, -70, 185);
 
   const Harmony(this.first, this.second, this.today);
 
