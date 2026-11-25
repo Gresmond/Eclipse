@@ -125,8 +125,8 @@ class _TodoRowState extends State<_TodoRow> with _HoverUnlessDragging {
   int? _incomingSubtask;
   Timer? _incomingTimer;
   Timer? _collapseTimer;
-  late bool _stripOpen = !widget.item.done;
   late List<TodoSubtask> _lastCompact = widget.item.compactNumbered ? widget.item.subtasks : const [];
+  bool _autoOpened = false;
   _TaskDrag? _activeDrag;
 
   Future<void> _fadeForNesting() async {
@@ -233,8 +233,16 @@ class _TodoRowState extends State<_TodoRow> with _HoverUnlessDragging {
   }
 
   /// A finished task folds its subtasks away once it has glided to its
-  /// place among the ticked ones. Unticking leaves normal subtasks as they are
-  /// and reopens a compact numbered strip.
+  /// place among the ticked ones. Unticking leaves it as it is.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_autoOpened && widget.fadeIn && widget.item.compactNumbered && !widget.item.done) {
+      _autoOpened = true;
+      _expanded = true;
+    }
+  }
+
   @override
   void didUpdateWidget(_TodoRow oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -242,20 +250,15 @@ class _TodoRowState extends State<_TodoRow> with _HoverUnlessDragging {
     if (item.compactNumbered) _lastCompact = item.subtasks;
     if (item.id != oldWidget.item.id) {
       _collapseTimer?.cancel();
-      _stripOpen = !item.done;
       _lastCompact = item.compactNumbered ? item.subtasks : const [];
+    } else if (!oldWidget.item.compactNumbered && item.compactNumbered && !item.done) {
+      _expanded = true;
     } else if (!item.done) {
       _collapseTimer?.cancel();
-      if (!_stripOpen) _stripOpen = true;
-    } else if (!oldWidget.item.done && item.subtasks.isNotEmpty && (_expanded || item.compactNumbered)) {
+    } else if (!oldWidget.item.done && item.subtasks.isNotEmpty && _expanded) {
       _collapseTimer?.cancel();
       _collapseTimer = Timer(Motion.reorder, () {
-        if (mounted) {
-          setState(() {
-            _expanded = false;
-            _stripOpen = false;
-          });
-        }
+        if (mounted) setState(() => _expanded = false);
       });
     }
   }
@@ -702,12 +705,10 @@ class _TodoRowState extends State<_TodoRow> with _HoverUnlessDragging {
             clipBehavior: Clip.none,
             children: [
               Padding(
-                padding: EdgeInsets.only(
-                  left: widget.upcomingDate == null || (item.subtasks.isNotEmpty && !item.compactNumbered) ? 18 : 0,
-                ),
+                padding: EdgeInsets.only(left: widget.upcomingDate == null || item.subtasks.isNotEmpty ? 18 : 0),
                 child: parentRow,
               ),
-              if (item.subtasks.isNotEmpty && !item.compactNumbered)
+              if (item.subtasks.isNotEmpty)
                 // Centred on the checkbox, which is centred in its row.
                 Positioned(
                   left: 0,
@@ -727,7 +728,7 @@ class _TodoRowState extends State<_TodoRow> with _HoverUnlessDragging {
         ),
         if (widget.upcomingDate == null)
           Fold(
-            open: _stripOpen && item.compactNumbered,
+            open: _expanded && item.compactNumbered,
             duration: context.themed(Motion.morph),
             sizeCurve: Motion.firstHalf,
             reverseSizeCurve: Motion.secondHalf,
