@@ -427,7 +427,7 @@ const _detailRowHeight = 40.0;
 /// One of a task's details under its field, as a button: [icon] and
 /// [label], and with [onClear] a cross that takes it away.
 class _DetailRow extends StatelessWidget {
-  const _DetailRow({required this.icon, required this.label, required this.onPressed, this.clear, this.onClear});
+  const _DetailRow({super.key, required this.icon, required this.label, required this.onPressed, this.clear, this.onClear});
 
   final IconData icon;
   final String label;
@@ -780,57 +780,65 @@ class _NumberedBoxesRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (count == 0) {
-      return _DetailRow(
-        icon: Icons.format_list_numbered_rounded,
-        label: 'Add numbered boxes',
-        onPressed: onEnable,
-      );
-    }
     final p = context.palette;
     final label = Theme.of(context).textTheme.labelLarge!;
     final accent = Theme.of(context).colorScheme.primary;
-    return Row(
-      children: [
-        Expanded(
-          child: Container(
-            height: _detailRowHeight,
-            padding: const EdgeInsets.fromLTRB(12, 0, 8, 0),
-            child: Row(
+    return FadeThrough(
+      duration: context.themed(Motion.click),
+      layoutBuilder: FadeThrough.aligned(Alignment.centerLeft),
+      child: count == 0
+          ? _DetailRow(
+              key: const ValueKey(false),
+              icon: Icons.format_list_numbered_rounded,
+              label: 'Add numbered boxes',
+              onPressed: onEnable,
+            )
+          : Row(
+              key: const ValueKey(true),
               children: [
-                Icon(Icons.format_list_numbered_rounded, size: 18, color: accent),
-                const SizedBox(width: 8),
-                _TaskAction(tooltip: 'Fewer', icon: Icons.remove_rounded, onPressed: () => onStep(-1)),
-                SizedBox(
-                  width: 38,
-                  child: TextField(
-                    controller: controller,
-                    focusNode: focusNode,
-                    textAlign: TextAlign.center,
-                    keyboardType: TextInputType.number,
-                    inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(2)],
-                    style: label.copyWith(color: accent),
-                    cursorColor: p.accent,
-                    decoration: const InputDecoration(
-                      isDense: true,
-                      border: InputBorder.none,
-                      enabledBorder: InputBorder.none,
-                      focusedBorder: InputBorder.none,
-                      filled: false,
-                      contentPadding: EdgeInsets.zero,
+                Expanded(
+                  child: Container(
+                    height: _detailRowHeight,
+                    padding: const EdgeInsets.fromLTRB(12, 0, 8, 0),
+                    child: Row(
+                      children: [
+                        Icon(Icons.format_list_numbered_rounded, size: 18, color: accent),
+                        const SizedBox(width: 8),
+                        _TaskAction(tooltip: 'Fewer', icon: Icons.remove_rounded, onPressed: () => onStep(-1)),
+                        SizedBox(
+                          width: 38,
+                          child: TextField(
+                            controller: controller,
+                            focusNode: focusNode,
+                            textAlign: TextAlign.center,
+                            keyboardType: TextInputType.number,
+                            inputFormatters: [
+                              FilteringTextInputFormatter.digitsOnly,
+                              LengthLimitingTextInputFormatter(2),
+                            ],
+                            style: label.copyWith(color: accent),
+                            cursorColor: p.accent,
+                            decoration: const InputDecoration(
+                              isDense: true,
+                              border: InputBorder.none,
+                              enabledBorder: InputBorder.none,
+                              focusedBorder: InputBorder.none,
+                              filled: false,
+                              contentPadding: EdgeInsets.zero,
+                            ),
+                            onSubmitted: (_) => onSubmitted(),
+                          ),
+                        ),
+                        _TaskAction(tooltip: 'More', icon: Icons.add_rounded, onPressed: () => onStep(1)),
+                        const SizedBox(width: 6),
+                        Text('numbered boxes', style: label.copyWith(color: p.inkMuted)),
+                      ],
                     ),
-                    onSubmitted: (_) => onSubmitted(),
                   ),
                 ),
-                _TaskAction(tooltip: 'More', icon: Icons.add_rounded, onPressed: () => onStep(1)),
-                const SizedBox(width: 6),
-                Text('numbered boxes', style: label.copyWith(color: p.inkMuted)),
+                _TaskAction(tooltip: 'Remove numbered boxes', icon: Icons.close_rounded, onPressed: onClear),
               ],
             ),
-          ),
-        ),
-        _TaskAction(tooltip: 'Remove numbered boxes', icon: Icons.close_rounded, onPressed: onClear),
-      ],
     );
   }
 }
@@ -902,146 +910,133 @@ class _SubtaskDialogState extends State<_SubtaskDialog> {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    Widget tab(String label, bool active, VoidCallback onTap) => Expanded(
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: onTap,
-          child: AnimatedContainer(
-            duration: context.themed(Motion.hover),
-            curve: Motion.hoverCurve,
-            padding: const EdgeInsets.symmetric(vertical: 7),
-            decoration: BoxDecoration(
-              color: active ? p.tile : Colors.transparent,
-              borderRadius: BorderRadius.circular(10),
-            ),
-            alignment: Alignment.center,
-            child: Text(
-              label,
-              style: TextStyle(
-                fontFamily: Fonts.ui,
-                fontSize: 13,
-                fontWeight: active ? FontWeight.w600 : FontWeight.w500,
-                color: active ? p.ink : p.inkMuted,
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-
-    return ConfirmOnEnter(
-      onConfirm: _save,
-      child: AppAlertDialog(
-        title: _adding ? 'Add subtask' : 'Edit subtask',
-        content: SizedBox(
-          width: 340,
-          child: Column(
+    final body = _batch
+        ? Column(
+            key: const ValueKey(true),
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (_adding) ...[
-                Container(
-                  padding: const EdgeInsets.all(3),
-                  decoration: BoxDecoration(
-                    color: p.empty.withValues(alpha: 0.55),
-                    borderRadius: BorderRadius.circular(12),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'How many boxes?',
+                      style: TextStyle(fontFamily: Fonts.ui, fontSize: 14, color: p.ink),
+                    ),
                   ),
+                  _TaskAction(tooltip: 'Fewer', icon: Icons.remove_rounded, onPressed: () => _setCount(_parsedCount - 1)),
+                  SizedBox(
+                    width: 48,
+                    child: TextField(
+                      controller: _countController,
+                      focusNode: _countFocus,
+                      textAlign: TextAlign.center,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(2)],
+                      style: TextStyle(fontFamily: Fonts.ui, fontSize: 16, fontWeight: FontWeight.w600, color: p.ink),
+                      cursorColor: p.accent,
+                      decoration: InputDecoration(
+                        isDense: true,
+                        filled: true,
+                        fillColor: p.empty.withValues(alpha: 0.5),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(10),
+                          borderSide: BorderSide.none,
+                        ),
+                        contentPadding: const EdgeInsets.symmetric(vertical: 8),
+                      ),
+                      onSubmitted: (_) => _save(),
+                    ),
+                  ),
+                  _TaskAction(tooltip: 'More', icon: Icons.add_rounded, onPressed: () => _setCount(_parsedCount + 1)),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Adds a compact row of numbered tick boxes (2–50).',
+                style: TextStyle(fontFamily: Fonts.body, fontSize: 12, color: p.inkMuted),
+              ),
+            ],
+          )
+        : Column(
+            key: const ValueKey(false),
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TextField(
+                inputFormatters: const [NoteInputFormatter()],
+                controller: _text,
+                focusNode: _textFocus,
+                autofocus: true,
+                minLines: 1,
+                maxLines: 4,
+                decoration: const InputDecoration(labelText: 'Subtask'),
+                onSubmitted: (_) => _save(),
+              ),
+              const SizedBox(height: 8),
+              _NoteRow(
+                name: () => _text.text.trim().isEmpty ? 'Subtask' : _text.text.trim(),
+                note: _note,
+                onChanged: (note) => setState(() => _note = note),
+              ),
+              const SizedBox(height: 8),
+              MouseRegion(
+                cursor: SystemMouseCursors.click,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => setState(() => _numbered = !_numbered),
                   child: Row(
                     children: [
-                      tab('Subtask', !_batch, () => _switchMode(false)),
-                      tab('Numbered boxes', _batch, () => _switchMode(true)),
+                      Expanded(
+                        child: Text(
+                          'Number the subtasks',
+                          style: TextStyle(fontFamily: Fonts.ui, fontSize: 14, color: p.ink),
+                        ),
+                      ),
+                      SettingToggle(on: _numbered),
                     ],
                   ),
                 ),
-                const SizedBox(height: 14),
-              ],
-              if (_batch) ...[
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        'How many boxes?',
-                        style: TextStyle(fontFamily: Fonts.ui, fontSize: 14, color: p.ink),
-                      ),
-                    ),
-                    _TaskAction(tooltip: 'Fewer', icon: Icons.remove_rounded, onPressed: () => _setCount(_parsedCount - 1)),
-                    SizedBox(
-                      width: 48,
-                      child: TextField(
-                        controller: _countController,
-                        focusNode: _countFocus,
-                        textAlign: TextAlign.center,
-                        keyboardType: TextInputType.number,
-                        inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(2)],
-                        style: TextStyle(fontFamily: Fonts.ui, fontSize: 16, fontWeight: FontWeight.w600, color: p.ink),
-                        cursorColor: p.accent,
-                        decoration: InputDecoration(
-                          isDense: true,
-                          filled: true,
-                          fillColor: p.empty.withValues(alpha: 0.5),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(10),
-                            borderSide: BorderSide.none,
-                          ),
-                          contentPadding: const EdgeInsets.symmetric(vertical: 8),
-                        ),
-                        onSubmitted: (_) => _save(),
-                      ),
-                    ),
-                    _TaskAction(tooltip: 'More', icon: Icons.add_rounded, onPressed: () => _setCount(_parsedCount + 1)),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'Adds a compact row of numbered tick boxes (2–50).',
-                  style: TextStyle(fontFamily: Fonts.body, fontSize: 12, color: p.inkMuted),
-                ),
-              ] else ...[
-                TextField(
-                  inputFormatters: const [NoteInputFormatter()],
-                  controller: _text,
-                  focusNode: _textFocus,
-                  autofocus: true,
-                  minLines: 1,
-                  maxLines: 4,
-                  decoration: const InputDecoration(labelText: 'Subtask'),
-                  onSubmitted: (_) => _save(),
-                ),
-                const SizedBox(height: 8),
-                _NoteRow(
-                  name: () => _text.text.trim().isEmpty ? 'Subtask' : _text.text.trim(),
-                  note: _note,
-                  onChanged: (note) => setState(() => _note = note),
-                ),
-                const SizedBox(height: 8),
-                MouseRegion(
-                  cursor: SystemMouseCursors.click,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () => setState(() => _numbered = !_numbered),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            'Number the subtasks',
-                            style: TextStyle(fontFamily: Fonts.ui, fontSize: 14, color: p.ink),
-                          ),
-                        ),
-                        SettingToggle(on: _numbered),
-                      ],
-                    ),
+              ),
+            ],
+          );
+
+    return ConfirmOnEnter(
+      onConfirm: _save,
+      child: KeepTop(
+        child: AppAlertDialog(
+          title: _adding ? 'Add subtask' : 'Edit subtask',
+          content: SizedBox(
+            width: 340,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (_adding) ...[
+                  SegmentedPills(
+                    labels: const ['Subtask', 'Numbered boxes'],
+                    selected: _batch ? 1 : 0,
+                    expand: true,
+                    compact: true,
+                    onSelect: (i) => _switchMode(i == 1),
+                  ),
+                  const SizedBox(height: 14),
+                ],
+                PageSize(
+                  page: _batch,
+                  child: FadeThrough(
+                    layoutBuilder: FadeThrough.pinTop,
+                    child: body,
                   ),
                 ),
               ],
-            ],
+            ),
           ),
+          actions: [
+            DialogDismiss(label: 'Cancel', onPressed: () => Navigator.pop(context)),
+            DialogConfirm(label: _adding ? 'Add' : 'Save', onPressed: _save),
+          ],
         ),
-        actions: [
-          DialogDismiss(label: 'Cancel', onPressed: () => Navigator.pop(context)),
-          DialogConfirm(label: _batch ? 'Add' : 'Save', onPressed: _save),
-        ],
       ),
     );
   }

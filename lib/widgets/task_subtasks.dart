@@ -125,7 +125,8 @@ class _NumberedBoxStrip extends StatelessWidget {
   }
 }
 
-/// One numbered tick circle in a compact numbered strip.
+/// One numbered tick circle in a compact numbered strip, animated with the
+/// same hover, press, ring-to-fill and incoming-tick motion as [_Check].
 class _NumberedCircle extends StatefulWidget {
   const _NumberedCircle({
     required this.number,
@@ -143,14 +144,52 @@ class _NumberedCircle extends StatefulWidget {
   State<_NumberedCircle> createState() => _NumberedCircleState();
 }
 
-class _NumberedCircleState extends State<_NumberedCircle> with _HoverUnlessDragging {
+class _NumberedCircleState extends State<_NumberedCircle> with TickerProviderStateMixin, _HoverUnlessDragging {
+  late final _fill = AnimationController(vsync: this, duration: Motion.click, value: widget.done ? 1 : 0);
+  late final _curved = CurvedAnimation(parent: _fill, curve: Motion.clickCurve);
+  late final _hoverAnim = AnimationController(vsync: this, duration: Motion.hover);
   bool _pressed = false;
+  bool _wasHover = false;
+
+  bool get _disabled => MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+
+  void _syncHover() {
+    final now = _hover;
+    if (now == _wasHover) return;
+    _wasHover = now;
+    if (_disabled) {
+      _hoverAnim.value = now ? 1 : 0;
+    } else {
+      now ? _hoverAnim.animateTo(1, curve: Motion.hoverCurve) : _hoverAnim.animateBack(0, curve: Motion.hoverCurve);
+    }
+  }
+
+  @override
+  void didUpdateWidget(_NumberedCircle old) {
+    super.didUpdateWidget(old);
+    if (widget.done != old.done) {
+      if (_disabled) {
+        _fill.value = widget.done ? 1 : 0;
+      } else {
+        widget.done ? _fill.forward() : _fill.reverse();
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _curved.dispose();
+    _fill.dispose();
+    _hoverAnim.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
+    _syncHover();
     final p = context.palette;
-    final done = widget.done;
-    final size = MediaQuery.textScalerOf(context).scale(26).clamp(26.0, 36.0);
+    final scaler = MediaQuery.textScalerOf(context);
+    final size = scaler.scale(26).clamp(26.0, 36.0);
     final circle = Focus(
       canRequestFocus: !widget.readOnly,
       onFocusChange: (focused) {
@@ -182,51 +221,102 @@ class _NumberedCircleState extends State<_NumberedCircle> with _HoverUnlessDragg
           onTapUp: widget.readOnly ? null : (_) => setState(() => _pressed = false),
           onTapCancel: widget.readOnly ? null : () => setState(() => _pressed = false),
           onTap: widget.readOnly ? null : widget.onToggle,
-          child: PressScale(
-            hover: _hover,
-            pressed: _pressed,
-            lift: 1.08,
-            dip: 0.88,
-            child: AnimatedContainer(
-              duration: context.themed(Motion.click),
-              curve: Motion.clickCurve,
-              width: size,
-              height: size,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: done
-                    ? p.done
-                    : _hover
-                    ? p.accent.withValues(alpha: 0.12)
-                    : Colors.transparent,
-                border: Border.all(
-                  width: 1.4,
-                  color: done
-                      ? p.done
-                      : _hover
-                      ? p.accent.withValues(alpha: 0.65)
-                      : p.inkMuted.withValues(alpha: 0.36),
+          child: RepaintBoundary(
+            child: PressScale(
+              hover: _hover,
+              pressed: _pressed,
+              lift: 1.06,
+              dip: 0.88,
+              child: CustomPaint(
+                size: Size.square(size),
+                painter: _NumberedCirclePainter(
+                  number: '${widget.number}',
+                  fill: _curved,
+                  hover: _hoverAnim,
+                  palette: p,
+                  scaler: scaler,
+                  labelStyle: _timeStyle(p).copyWith(
+                    fontSize: 11.5,
+                    height: 1,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
                 ),
               ),
-              alignment: Alignment.center,
-              child: done
-                  ? Icon(Icons.check_rounded, size: size * 0.56, color: p.onAccent)
-                  : Text(
-                      '${widget.number}',
-                      style: _timeStyle(p).copyWith(
-                        fontSize: 11.5,
-                        height: 1,
-                        color: _hover ? p.accent : p.inkMuted,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    ),
             ),
           ),
         ),
       ),
     );
-    return done ? PixelTooltip(message: '#${widget.number}', child: circle) : circle;
+    return widget.done ? PixelTooltip(message: '#${widget.number}', child: circle) : circle;
   }
+}
+
+class _NumberedCirclePainter extends CustomPainter {
+  _NumberedCirclePainter({
+    required this.number,
+    required this.fill,
+    required this.hover,
+    required this.palette,
+    required this.scaler,
+    required this.labelStyle,
+  }) : super(repaint: Listenable.merge([fill, hover]));
+
+  final String number;
+  final Animation<double> fill;
+  final Animation<double> hover;
+  final Palette palette;
+  final TextScaler scaler;
+  final TextStyle labelStyle;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final p = palette;
+    final t = fill.value;
+    final h = hover.value;
+    final centre = size.center(Offset.zero);
+    final r = size.width / 2;
+
+    if (h > 0 && t < 1) {
+      canvas.drawCircle(centre, r, Paint()..color = p.accent.withValues(alpha: 0.1 * h * (1 - t)));
+    }
+
+    // Smooth anti-aliased filled ring, fading out as the done fill arrives.
+    final ring = Color.lerp(p.inkMuted.withValues(alpha: 0.38), p.accent.withValues(alpha: 0.65), h)!;
+    final outer = RRect.fromRectAndRadius(Rect.fromCircle(center: centre, radius: r), Radius.circular(r));
+    canvas.drawDRRect(outer, outer.deflate(1.5), Paint()..color = ring.withValues(alpha: ring.a * (1 - t)));
+
+    if (t > 0) {
+      canvas.drawCircle(centre, r, Paint()..color = p.done.withValues(alpha: t));
+    }
+
+    // Number fades out over the first half; tick grows in over the second.
+    final labelAlpha = Motion.outgoing(t);
+    if (labelAlpha > 0) {
+      final ink = Color.lerp(p.inkMuted, p.accent, h)!;
+      final painter = TextPainter(
+        text: TextSpan(
+          text: number,
+          style: labelStyle.copyWith(color: ink.withValues(alpha: ink.a * labelAlpha)),
+        ),
+        textDirection: TextDirection.ltr,
+        textScaler: scaler,
+        maxLines: 1,
+      )..layout();
+      painter.paint(canvas, Offset(centre.dx - painter.width / 2, centre.dy - painter.height / 2));
+      painter.dispose();
+    }
+
+    paintMark(canvas, centre, Icons.check_rounded, size.width * 0.56, p.onAccent, Motion.incoming.transform(t));
+  }
+
+  @override
+  bool shouldRepaint(_NumberedCirclePainter old) =>
+      old.number != number ||
+      old.palette != palette ||
+      old.fill != fill ||
+      old.hover != hover ||
+      old.scaler != scaler ||
+      old.labelStyle != labelStyle;
 }
 
 /// A subtask being dragged to a new place in its task.

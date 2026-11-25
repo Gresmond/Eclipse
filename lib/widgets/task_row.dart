@@ -125,6 +125,8 @@ class _TodoRowState extends State<_TodoRow> with _HoverUnlessDragging {
   int? _incomingSubtask;
   Timer? _incomingTimer;
   Timer? _collapseTimer;
+  late bool _stripOpen = !widget.item.done;
+  late List<TodoSubtask> _lastCompact = widget.item.compactNumbered ? widget.item.subtasks : const [];
   _TaskDrag? _activeDrag;
 
   Future<void> _fadeForNesting() async {
@@ -231,17 +233,29 @@ class _TodoRowState extends State<_TodoRow> with _HoverUnlessDragging {
   }
 
   /// A finished task folds its subtasks away once it has glided to its
-  /// place among the ticked ones. Unticking leaves it as it is.
+  /// place among the ticked ones. Unticking leaves normal subtasks as they are
+  /// and reopens a compact numbered strip.
   @override
   void didUpdateWidget(_TodoRow oldWidget) {
     super.didUpdateWidget(oldWidget);
     final item = widget.item;
-    if (item.id != oldWidget.item.id || !item.done) {
+    if (item.compactNumbered) _lastCompact = item.subtasks;
+    if (item.id != oldWidget.item.id) {
       _collapseTimer?.cancel();
-    } else if (!oldWidget.item.done && item.subtasks.isNotEmpty && _expanded) {
+      _stripOpen = !item.done;
+      _lastCompact = item.compactNumbered ? item.subtasks : const [];
+    } else if (!item.done) {
+      _collapseTimer?.cancel();
+      if (!_stripOpen) _stripOpen = true;
+    } else if (!oldWidget.item.done && item.subtasks.isNotEmpty && (_expanded || item.compactNumbered)) {
       _collapseTimer?.cancel();
       _collapseTimer = Timer(Motion.reorder, () {
-        if (mounted) setState(() => _expanded = false);
+        if (mounted) {
+          setState(() {
+            _expanded = false;
+            _stripOpen = false;
+          });
+        }
       });
     }
   }
@@ -711,31 +725,31 @@ class _TodoRowState extends State<_TodoRow> with _HoverUnlessDragging {
             ],
           ),
         ),
-        if (item.compactNumbered && widget.upcomingDate == null)
-          ClipRect(
-            child: MotionSize(
-              duration: Motion.click,
-              curve: Motion.clickCurve,
-              alignment: Alignment.topCenter,
-              child: done
-                  ? const SizedBox.shrink()
-                  : Padding(
-                      padding: const EdgeInsets.fromLTRB(58, 2, 12, 8),
-                      child: _NumberedBoxStrip(
-                        subtasks: item.subtasks,
-                        readOnly: widget.readOnly,
-                        onToggle: (index) {
-                          final next = [...item.subtasks];
-                          next[index] = next[index].copyWith(done: !next[index].done);
-                          state.setTodoSubtasks(widget.scope, _real(), next, day: widget.day);
-                        },
-                      ),
-                    ),
+        if (widget.upcomingDate == null)
+          Fold(
+            open: _stripOpen && item.compactNumbered,
+            duration: context.themed(Motion.morph),
+            sizeCurve: Motion.firstHalf,
+            reverseSizeCurve: Motion.secondHalf,
+            opacityCurve: Motion.secondHalf,
+            reverseOpacityCurve: Motion.firstHalf,
+            removeWhenClosed: true,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(58, 2, 12, 8),
+              child: _NumberedBoxStrip(
+                subtasks: item.compactNumbered ? item.subtasks : _lastCompact,
+                readOnly: widget.readOnly || !item.compactNumbered,
+                onToggle: (index) {
+                  if (!item.compactNumbered || index >= item.subtasks.length) return;
+                  final next = [...item.subtasks];
+                  next[index] = next[index].copyWith(done: !next[index].done);
+                  state.setTodoSubtasks(widget.scope, _real(), next, day: widget.day);
+                },
+              ),
             ),
-          )
-        else
-          ClipRect(
-            child: MotionSize(
+          ),
+        ClipRect(
+          child: MotionSize(
               // An arriving subtask opens its space at a new task's pace.
               duration: _incomingSubtask == null ? Motion.click : Motion.morph,
               curve: _incomingSubtask == null ? Motion.clickCurve : Motion.morphCurve,
