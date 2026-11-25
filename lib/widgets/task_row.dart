@@ -736,15 +736,18 @@ class _TodoRowState extends State<_TodoRow> with _HoverUnlessDragging {
             removeWhenClosed: true,
             child: Padding(
               padding: const EdgeInsets.fromLTRB(58, 2, 12, 8),
-              child: _NumberedBoxStrip(
-                subtasks: item.compactNumbered ? item.subtasks : _lastCompact,
-                readOnly: widget.readOnly || !item.compactNumbered,
-                onToggle: (index) {
-                  if (!item.compactNumbered || index >= item.subtasks.length) return;
-                  final next = [...item.subtasks];
-                  next[index] = next[index].copyWith(done: !next[index].done);
-                  state.setTodoSubtasks(widget.scope, _real(), next, day: widget.day);
-                },
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: _NumberedBoxStrip(
+                  subtasks: item.compactNumbered ? item.subtasks : _lastCompact,
+                  readOnly: widget.readOnly || !item.compactNumbered,
+                  onToggle: (index) {
+                    if (!item.compactNumbered || index >= item.subtasks.length) return;
+                    final next = [...item.subtasks];
+                    next[index] = next[index].copyWith(done: !next[index].done);
+                    state.setTodoSubtasks(widget.scope, _real(), next, day: widget.day);
+                  },
+                ),
               ),
             ),
           ),
