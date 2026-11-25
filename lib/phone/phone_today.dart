@@ -489,6 +489,11 @@ class _TaskRow extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                             style: _body(p, size: 12, colour: p.inkMuted),
                           ),
+                        if (task.compactNumbered)
+                          Text(
+                            '${task.subtasks.where((s) => s.done).length} of ${task.subtasks.length} complete',
+                            style: _body(p, size: 12, colour: p.inkMuted),
+                          ),
                       ],
                     ),
                   ),
@@ -498,50 +503,93 @@ class _TaskRow extends StatelessWidget {
             ),
           ),
         ),
-        for (final (i, sub) in task.subtasks.indexed)
+        if (task.compactNumbered && !task.done)
           Padding(
-            padding: const EdgeInsets.only(left: 38),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(12),
-              onTap: () {
-                HapticFeedback.selectionClick();
-                state.setTodoSubtasks(TodoScope.today, task, [
-                  for (final (j, s) in task.subtasks.indexed)
-                    if (j == i) TodoSubtask(s.text, done: !s.done, note: s.note, numbered: s.numbered) else s,
-                ]);
-              },
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 40),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 18,
-                      height: 18,
+            padding: const EdgeInsets.fromLTRB(38, 0, 8, 8),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final (i, sub) in task.subtasks.indexed)
+                  InkWell(
+                    borderRadius: BorderRadius.circular(15),
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      state.setTodoSubtasks(TodoScope.today, task, [
+                        for (final (j, s) in task.subtasks.indexed)
+                          if (j == i) TodoSubtask(s.text, done: !s.done, note: s.note, numbered: s.numbered) else s,
+                      ]);
+                    },
+                    child: Container(
+                      width: 30,
+                      height: 30,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
                         color: sub.done ? p.done : Colors.transparent,
-                        border: sub.done ? null : Border.all(color: p.inkMuted, width: 1.5),
+                        border: sub.done ? null : Border.all(color: p.inkMuted.withValues(alpha: 0.45), width: 1.5),
                       ),
-                      child: sub.done ? Icon(Icons.check_rounded, size: 12, color: p.onDone) : null,
+                      alignment: Alignment.center,
+                      child: sub.done
+                          ? Icon(Icons.check_rounded, size: 16, color: p.onDone)
+                          : Text(
+                              '${i + 1}',
+                              style: TextStyle(
+                                fontFamily: Fonts.taskTime,
+                                fontSize: 12,
+                                color: p.inkMuted,
+                                fontFeatures: const [FontFeature.tabularFigures()],
+                              ),
+                            ),
                     ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 6),
-                        child: Text(
-                          sub.text,
-                          style: _body(p, size: 14, colour: sub.done ? p.inkMuted : p.ink).copyWith(
-                            decoration: sub.done ? TextDecoration.lineThrough : null,
-                            decorationColor: p.inkMuted.withValues(alpha: 0.45),
+                  ),
+              ],
+            ),
+          )
+        else if (!task.compactNumbered)
+          for (final (i, sub) in task.subtasks.indexed)
+            Padding(
+              padding: const EdgeInsets.only(left: 38),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  state.setTodoSubtasks(TodoScope.today, task, [
+                    for (final (j, s) in task.subtasks.indexed)
+                      if (j == i) TodoSubtask(s.text, done: !s.done, note: s.note, numbered: s.numbered) else s,
+                  ]);
+                },
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 40),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 18,
+                        height: 18,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: sub.done ? p.done : Colors.transparent,
+                          border: sub.done ? null : Border.all(color: p.inkMuted, width: 1.5),
+                        ),
+                        child: sub.done ? Icon(Icons.check_rounded, size: 12, color: p.onDone) : null,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 6),
+                          child: Text(
+                            sub.text,
+                            style: _body(p, size: 14, colour: sub.done ? p.inkMuted : p.ink).copyWith(
+                              decoration: sub.done ? TextDecoration.lineThrough : null,
+                              decorationColor: p.inkMuted.withValues(alpha: 0.45),
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
-          ),
       ],
     );
   }
@@ -658,6 +706,7 @@ class _AddTaskSheetState extends State<_AddTaskSheet> {
                   if (!parsed.birthday && parsed.until != null) 'Until ${shortDay(parsed.until!, today: today)}',
                   for (final at in Reminder.of(parsed.reminders).map((r) => r.at(actualDay, time)))
                     'Remind ${shortDay(at, today: today)} at ${clockLabel(at.hour * 60 + at.minute)}',
+                  if (parsed.count case final count?) '$count boxes',
                 ];
                 return Text(details.join(' · '), style: _body(p, size: 12, colour: p.inkMuted));
               },

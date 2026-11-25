@@ -83,16 +83,26 @@ extension StoreRepeats on Store {
         uid,
       ]);
       for (final r in _openOccurrences(uid, DateTime(from.year, from.month, from.day + 1))) {
-        // Each step keeps its tick and note on this time.
-        final had = {for (final child in TodoSubtask.decode(r['subtasks'] as String?)) child.text: child};
+        // Each step keeps its tick and note on this time. Bare numbered boxes
+        // share an empty name, so they match by position instead.
+        final existing = TodoSubtask.decode(r['subtasks'] as String?);
+        final had = {
+          for (final child in existing)
+            if (child.text.isNotEmpty) child.text: child,
+        };
         final next = [
-          for (final child in children)
-            TodoSubtask(
-              child.text,
-              done: had[child.text]?.done ?? false,
-              numbered: child.numbered,
-              note: had[child.text]?.note ?? child.note,
-            ),
+          for (final (i, child) in children.indexed)
+            () {
+              final prev = child.text.isEmpty
+                  ? (i < existing.length && existing[i].text.isEmpty ? existing[i] : null)
+                  : had[child.text];
+              return TodoSubtask(
+                child.text,
+                done: prev?.done ?? false,
+                numbered: child.numbered,
+                note: prev?.note ?? child.note,
+              );
+            }(),
         ];
         _db.execute('UPDATE todos SET subtasks = ? WHERE id = ?', [TodoSubtask.encode(next), r['id']]);
         _recordTodos(_db.select('SELECT * FROM todos WHERE id = ?', [r['id']]), today);

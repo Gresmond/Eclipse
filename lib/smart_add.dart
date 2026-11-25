@@ -11,6 +11,7 @@ typedef QuickTask = ({
   DateTime? until,
   int reminders,
   bool birthday,
+  int? count,
 });
 
 QuickTask _plain(String name) => (
@@ -22,6 +23,7 @@ QuickTask _plain(String name) => (
   until: null,
   reminders: 0,
   birthday: false,
+  count: null,
 );
 
 const _weekdays = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
@@ -158,6 +160,7 @@ final _durationTail = _suffix(r',?\s+for\s+(' + _quantity + r')\s+(days?|weeks?|
 final _until = RegExp(r'\s+(?:until|through)$', caseSensitive: false);
 final _start = RegExp(r'\s+starting$', caseSensitive: false);
 final _place = RegExp(r'\s+@([^@]+)$');
+final _boxCount = _suffix(r',?\s+[x×]\s*(\d{1,2})');
 
 // Clock and calendar suffixes get first choice of "at" and "in".
 final _placeIntro = RegExp(r'\s+(at|in)\s+', caseSensitive: false);
@@ -631,6 +634,7 @@ final _midDuration = RegExp(
   r'\s+for\s+(' + _quantity + r')\s+(days?|weeks?|fortnights?|months?|years?)(?=\s*[,;.]|\s|$)',
   caseSensitive: false,
 );
+final _midBoxCount = RegExp(r'\s+[x×]\s*(\d{1,2})(?=\s*[,;.]|\s|$)', caseSensitive: false);
 
 final _bareMidWord = RegExp(r'^\s+(?:today|tomorrow|tmrw?)$', caseSensitive: false);
 final _midBoundaryRight = RegExp(
@@ -666,6 +670,7 @@ QuickTask _parseInternal(
   DateTime? until;
   RepeatRule? repeat;
   int? anchorWeekday;
+  int? boxCount;
   var reminders = 0;
   ({int count, String unit})? durationSpec;
   var durationWasUsed = false;
@@ -809,6 +814,10 @@ QuickTask _parseInternal(
           day = found.day;
           partMinutes ??= found.partMinutes;
         }
+      } else if (boxCount == null && (match = _boxCount.firstMatch(text)) != null) {
+        final n = int.parse(match![1]!);
+        if (n < 2 || n > 50) return false;
+        boxCount = n;
       } else if (location == null && (match = _place.firstMatch(text)) != null) {
         location = match![1]!.trim();
         if (location!.isEmpty || RegExp(r'\bremind me\b', caseSensitive: false).hasMatch(location!)) return false;
@@ -1018,6 +1027,15 @@ QuickTask _parseInternal(
       reminders |= bits;
       text = next;
       continue;
+    }
+    if (boxCount == null && (m = _midBoxCount.firstMatch(text)) != null) {
+      final n = int.parse(m![1]!);
+      final next = _spliceOut(text, m.start, m.end);
+      if (n >= 2 && n <= 50 && next.isNotEmpty) {
+        boxCount = n;
+        text = next;
+        continue;
+      }
     }
     if (location == null && (m = _midPlace.firstMatch(text)) != null) {
       final loc = m![1]!.trim();
@@ -1244,5 +1262,6 @@ QuickTask _parseInternal(
     until: until,
     reminders: reminders,
     birthday: birthday,
+    count: boxCount,
   );
 }

@@ -166,6 +166,17 @@ class TodoSubtask {
             ),
         ];
   static String encode(List<TodoSubtask> items) => jsonEncode([for (final item in items) item.toJson()]);
+
+  /// [count] bare numbered tick boxes, all unticked.
+  static List<TodoSubtask> numberedBoxes(int count) => [
+    for (var i = 0; i < count; i++) const TodoSubtask('', numbered: true),
+  ];
+
+  /// Resizes a bare numbered list to [count], keeping existing ticks.
+  static List<TodoSubtask> resizeNumberedBoxes(List<TodoSubtask> existing, int count) => [
+    for (var i = 0; i < count; i++)
+      i < existing.length ? existing[i].copyWith(text: '', numbered: true) : const TodoSubtask('', numbered: true),
+  ];
 }
 
 class TodoItem {
@@ -197,6 +208,10 @@ class TodoItem {
 
   /// Its subtasks show 1, 2, 3 and stay in order when ticked.
   bool get numbered => subtasks.isNotEmpty && subtasks.first.numbered;
+
+  /// A numbered list of bare boxes (no individual names or notes), shown as a
+  /// compact row of numbered tick circles right under the task.
+  bool get compactNumbered => numbered && subtasks.every((s) => s.text.isEmpty && s.note == null);
   DateTime? dueDate;
 
   /// The time of day it's at, in minutes from midnight; null for all day.

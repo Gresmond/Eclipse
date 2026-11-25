@@ -106,6 +106,7 @@ class _DatedAddState extends State<_DatedAdd> {
       final parsed = parseQuickTask(_controller.text, state.today, defaultDay: widget.first);
       final isBirthday = widget.birthdays && parsed.birthday;
       final rule = parsed.repeat ?? (isBirthday && parsed.day != null ? const RepeatRule.yearly(1) : null);
+      final subtasks = parsed.count != null ? TodoSubtask.numberedBoxes(parsed.count!) : const <TodoSubtask>[];
       if (rule != null) {
         final effectiveTime = isBirthday ? null : parsed.minutes;
         state.addRepeat(
@@ -117,6 +118,7 @@ class _DatedAddState extends State<_DatedAdd> {
           birthday: isBirthday,
           location: parsed.location,
           reminders: Reminder.allowed(parsed.reminders, birthday: isBirthday, time: effectiveTime),
+          subtasks: subtasks,
         );
         _controller.clear();
         _focus.requestFocus();
@@ -131,6 +133,7 @@ class _DatedAddState extends State<_DatedAdd> {
           time: parsed.minutes,
           location: parsed.location,
           reminders: parsed.reminders,
+          subtasks: subtasks,
         );
         _controller.clear();
         _focus.requestFocus();
@@ -244,6 +247,7 @@ class _AddTaskState extends State<_AddTask> {
       final effectiveTime = parsed.birthday ? null : parsed.minutes;
       final rule = parsed.repeat ?? (parsed.birthday ? const RepeatRule.yearly(1) : null);
       final reminders = Reminder.allowed(parsed.reminders, birthday: parsed.birthday, time: effectiveTime);
+      final subtasks = parsed.count != null ? TodoSubtask.numberedBoxes(parsed.count!) : const <TodoSubtask>[];
       if (rule != null) {
         final repeatStart = day.isBefore(state.today) ? state.today : day;
         state.addRepeat(
@@ -255,6 +259,7 @@ class _AddTaskState extends State<_AddTask> {
           birthday: parsed.birthday,
           location: parsed.location,
           reminders: reminders,
+          subtasks: subtasks,
         );
       } else if (parsed.day != null && day.isAfter(state.today)) {
         final (scope, due) = scopeForDay(state.today, day);
@@ -266,6 +271,7 @@ class _AddTaskState extends State<_AddTask> {
           birthday: parsed.birthday,
           location: parsed.location,
           reminders: reminders,
+          subtasks: subtasks,
         );
       } else {
         state.addTodo(
@@ -276,6 +282,7 @@ class _AddTaskState extends State<_AddTask> {
           birthday: parsed.birthday,
           location: parsed.location,
           reminders: reminders,
+          subtasks: subtasks,
         );
       }
     } else {
@@ -533,6 +540,7 @@ QuickTask _remainingPreviewTask(QuickTask parsed, _DayChoice? choice) {
         ? 0
         : Reminder.allowed(parsed.reminders, birthday: effectiveBirthday, time: effectiveTime),
     birthday: birthday,
+    count: parsed.count,
   );
 }
 
@@ -551,7 +559,8 @@ class _SmartAddPreview extends StatelessWidget {
       parsed.repeat != null ||
       parsed.location != null ||
       parsed.reminders != 0 ||
-      parsed.birthday;
+      parsed.birthday ||
+      parsed.count != null;
 
   bool get _showCleanedTitle {
     if (raw == null) return false;
@@ -610,6 +619,7 @@ class _SmartAddPreview extends StatelessWidget {
               Icons.notifications_rounded,
               _NotifyRow._label(Reminder.of(parsed.reminders), parsed.birthday),
             ),
+          if (parsed.count case final count?) tag(Icons.format_list_numbered_rounded, '$count boxes', color: p.accent),
         ],
       ),
     );

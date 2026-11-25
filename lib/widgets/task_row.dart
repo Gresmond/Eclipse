@@ -388,7 +388,7 @@ class _TodoRowState extends State<_TodoRow> with _HoverUnlessDragging {
 
   Future<void> _editSubtask(AppState state, {int? index}) async {
     final children = widget.item.subtasks;
-    final result = await showAppDialog<({String text, bool numbered, String? note})>(
+    final result = await showAppDialog<_SubtaskResult>(
       context: context,
       builder: (_) => _SubtaskDialog(
         text: index == null ? '' : children[index].text,
@@ -396,7 +396,16 @@ class _TodoRowState extends State<_TodoRow> with _HoverUnlessDragging {
         note: index == null ? null : children[index].note,
       ),
     );
-    if (result == null || result.text.trim().isEmpty || !mounted) return;
+    if (result == null || !mounted) return;
+    if (result.batchCount case final count?) {
+      final next = [
+        for (final child in widget.item.subtasks) child.copyWith(numbered: true),
+        ...TodoSubtask.numberedBoxes(count),
+      ];
+      await _setSubtasks(state, next);
+      return;
+    }
+    if (result.text.trim().isEmpty) return;
     final text = normaliseNote(result.text.trim());
     // The switch applies to the whole task, so every subtask takes it.
     final next = [for (final child in widget.item.subtasks) child.copyWith(numbered: result.numbered)];
@@ -572,7 +581,9 @@ class _TodoRowState extends State<_TodoRow> with _HoverUnlessDragging {
                                   _NoteLine(note, onTap: widget.readOnly ? null : () => _editTaskNote(state)),
                                 if (item.subtasks.isNotEmpty)
                                   Text(
-                                    '${item.subtasks.where((child) => child.done).length} of ${item.subtasks.length} subtasks complete',
+                                    item.compactNumbered
+                                        ? '${item.subtasks.where((child) => child.done).length} of ${item.subtasks.length} complete'
+                                        : '${item.subtasks.where((child) => child.done).length} of ${item.subtasks.length} subtasks complete',
                                     style: TextStyle(fontSize: 12, color: p.inkMuted, decoration: TextDecoration.none),
                                   ),
                                 // A birthday looks like any other task here.
@@ -677,10 +688,12 @@ class _TodoRowState extends State<_TodoRow> with _HoverUnlessDragging {
             clipBehavior: Clip.none,
             children: [
               Padding(
-                padding: EdgeInsets.only(left: widget.upcomingDate == null || item.subtasks.isNotEmpty ? 18 : 0),
+                padding: EdgeInsets.only(
+                  left: widget.upcomingDate == null || (item.subtasks.isNotEmpty && !item.compactNumbered) ? 18 : 0,
+                ),
                 child: parentRow,
               ),
-              if (item.subtasks.isNotEmpty)
+              if (item.subtasks.isNotEmpty && !item.compactNumbered)
                 // Centred on the checkbox, which is centred in its row.
                 Positioned(
                   left: 0,
@@ -698,56 +711,79 @@ class _TodoRowState extends State<_TodoRow> with _HoverUnlessDragging {
             ],
           ),
         ),
-        ClipRect(
-          child: MotionSize(
-            // An arriving subtask opens its space at a new task's pace.
-            duration: _incomingSubtask == null ? Motion.click : Motion.morph,
-            curve: _incomingSubtask == null ? Motion.clickCurve : Motion.morphCurve,
-            alignment: Alignment.topCenter,
-            child: !_expanded || item.subtasks.isEmpty
-                ? const SizedBox.shrink()
-                : Padding(
-                    padding: const EdgeInsets.only(left: 44, bottom: 4),
-                    child: GlidingColumn(
-                      children: [
-                        for (final index in _subtaskOrder)
-                          _draggableSubtask(
-                            state,
-                            index,
-                            SearchGlow(
-                              target: item.uid == null ? null : '${item.uid}#$index',
-                              // After its task's brief light.
-                              delay: Motion.glowDelay,
-                              child: Appear(
-                                animate: _incomingSubtask == index || widget.fadeIn,
-                                animateSize: false,
-                                child: _SubtaskRow(
-                                  done: item.subtasks[index].done,
-                                  text: item.subtasks[index].text,
-                                  note: item.subtasks[index].note,
-                                  onNote: () => _editTaskNote(state, index: index),
-                                  number: item.numbered ? index + 1 : null,
-                                  readOnly: widget.readOnly,
-                                  onToggle: () {
-                                    final next = [...item.subtasks];
-                                    next[index] = next[index].copyWith(done: !next[index].done);
-                                    // A repeat's time not made yet is made first, as when it's ticked.
-                                    state.setTodoSubtasks(widget.scope, _real(), next, day: widget.day);
-                                  },
-                                  onEdit: () => _editSubtask(state, index: index),
-                                  onRemove: () {
-                                    final next = [...item.subtasks]..removeAt(index);
-                                    _setSubtasks(state, next);
-                                  },
+        if (item.compactNumbered && widget.upcomingDate == null)
+          ClipRect(
+            child: MotionSize(
+              duration: Motion.click,
+              curve: Motion.clickCurve,
+              alignment: Alignment.topCenter,
+              child: done
+                  ? const SizedBox.shrink()
+                  : Padding(
+                      padding: const EdgeInsets.fromLTRB(58, 2, 12, 8),
+                      child: _NumberedBoxStrip(
+                        subtasks: item.subtasks,
+                        readOnly: widget.readOnly,
+                        onToggle: (index) {
+                          final next = [...item.subtasks];
+                          next[index] = next[index].copyWith(done: !next[index].done);
+                          state.setTodoSubtasks(widget.scope, _real(), next, day: widget.day);
+                        },
+                      ),
+                    ),
+            ),
+          )
+        else
+          ClipRect(
+            child: MotionSize(
+              // An arriving subtask opens its space at a new task's pace.
+              duration: _incomingSubtask == null ? Motion.click : Motion.morph,
+              curve: _incomingSubtask == null ? Motion.clickCurve : Motion.morphCurve,
+              alignment: Alignment.topCenter,
+              child: !_expanded || item.subtasks.isEmpty || item.compactNumbered
+                  ? const SizedBox.shrink()
+                  : Padding(
+                      padding: const EdgeInsets.only(left: 44, bottom: 4),
+                      child: GlidingColumn(
+                        children: [
+                          for (final index in _subtaskOrder)
+                            _draggableSubtask(
+                              state,
+                              index,
+                              SearchGlow(
+                                target: item.uid == null ? null : '${item.uid}#$index',
+                                // After its task's brief light.
+                                delay: Motion.glowDelay,
+                                child: Appear(
+                                  animate: _incomingSubtask == index || widget.fadeIn,
+                                  animateSize: false,
+                                  child: _SubtaskRow(
+                                    done: item.subtasks[index].done,
+                                    text: item.subtasks[index].text,
+                                    note: item.subtasks[index].note,
+                                    onNote: () => _editTaskNote(state, index: index),
+                                    number: item.numbered ? index + 1 : null,
+                                    readOnly: widget.readOnly,
+                                    onToggle: () {
+                                      final next = [...item.subtasks];
+                                      next[index] = next[index].copyWith(done: !next[index].done);
+                                      // A repeat's time not made yet is made first, as when it's ticked.
+                                      state.setTodoSubtasks(widget.scope, _real(), next, day: widget.day);
+                                    },
+                                    onEdit: () => _editSubtask(state, index: index),
+                                    onRemove: () {
+                                      final next = [...item.subtasks]..removeAt(index);
+                                      _setSubtasks(state, next);
+                                    },
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
+            ),
           ),
-        ),
       ],
     );
     // Keep the row's subtree mounted when completion changes. Swapping the

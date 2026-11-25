@@ -202,6 +202,7 @@ typedef _TaskEdit = ({
   int reminders,
   String? location,
   String? note,
+  int? boxCount,
 });
 
 /// Edits [item], asking whether a change to a repeating task's name is
@@ -217,16 +218,37 @@ Future<void> editTask(
   final state = AppScope.read(context);
   final repeat = state.repeatOf(item);
   final onToday = day == state.today;
+  final initialBoxes = item.compactNumbered ? item.subtasks.length : 0;
   final result = await showAppDialog<_TaskEdit>(
     context: context,
     builder: (_) => _EditTaskDialog(item: item, scope: scope, day: day, repeat: repeat),
   );
   if (result == null || !context.mounted) return;
   final noted = cleanNote(result.note) != item.note;
+  final boxesChanged = result.boxCount != null && result.boxCount != initialBoxes;
   final changedRepeat = await _editTaskDetails(context, state, scope, item, day, result, repeat, onToday, make, noted);
-  if (changedRepeat == null || !noted || changedRepeat || (repeat == null && result.repeat != null)) return;
+  if (changedRepeat == null || !context.mounted) return;
   if (onToday) day = state.today;
-  state.setTodoNote(scope, make?.call() ?? item, result.note, day: day);
+  TodoItem? made;
+  TodoItem target() => made ??= make?.call() ?? item;
+  if (noted && !changedRepeat && !(repeat == null && result.repeat != null)) {
+    state.setTodoNote(scope, target(), result.note, day: day);
+  }
+  if (boxesChanged) {
+    final count = result.boxCount!;
+    final next = count == 0 ? const <TodoSubtask>[] : TodoSubtask.resizeNumberedBoxes(item.subtasks, count);
+    final current = target();
+    final activeRepeat = state.repeatOf(current);
+    if (activeRepeat != null) {
+      final future = await _askWhich(context, removing: false);
+      if (future == null || !context.mounted) return;
+      if (future) {
+        state.setRepeatSubtasks(scope, current, activeRepeat, next, day: day);
+        return;
+      }
+    }
+    state.setTodoSubtasks(scope, current, next, day: day);
+  }
 }
 
 /// Saves all but the note of [editTask]: whether the repeat itself
@@ -565,6 +587,10 @@ class _EditTaskDialogState extends State<_EditTaskDialog> with _DetailPages {
   late final bool _birthday = widget.item.birthday;
 
   late String? _note = widget.item.note;
+  late final bool _canEditBoxes = widget.item.subtasks.isEmpty || widget.item.compactNumbered;
+  late int _boxCount = widget.item.compactNumbered ? widget.item.subtasks.length : 0;
+  late final _boxController = TextEditingController(text: _boxCount > 0 ? '$_boxCount' : '');
+  final _boxFocus = FocusNode();
 
   @override
   void initState() {
@@ -582,7 +608,27 @@ class _EditTaskDialogState extends State<_EditTaskDialog> with _DetailPages {
   void dispose() {
     _text.dispose();
     _textFocus.dispose();
+    _boxController.dispose();
+    _boxFocus.dispose();
     super.dispose();
+  }
+
+  void _setBoxCount(int next, {bool focus = false}) {
+    final clamped = next == 0 ? 0 : next.clamp(2, 50);
+    setState(() {
+      _boxCount = clamped;
+      _boxController.text = clamped > 0 ? '$clamped' : '';
+      if (clamped > 0) {
+        _boxController.selection = TextSelection(baseOffset: 0, extentOffset: _boxController.text.length);
+      }
+    });
+    if (focus) _boxFocus.requestFocus();
+  }
+
+  int _resolvedBoxCount() {
+    if (_boxCount == 0) return 0;
+    final parsed = int.tryParse(_boxController.text.trim());
+    return (parsed ?? _boxCount).clamp(2, 50);
   }
 
   @override
@@ -613,6 +659,7 @@ class _EditTaskDialogState extends State<_EditTaskDialog> with _DetailPages {
       reminders: reminders,
       location: _place,
       note: _note,
+      boxCount: _canEditBoxes ? _resolvedBoxCount() : null,
     ));
   }
 
@@ -689,6 +736,16 @@ class _EditTaskDialogState extends State<_EditTaskDialog> with _DetailPages {
           note: _note,
           onChanged: (note) => setState(() => _note = note),
         ),
+        if (_canEditBoxes && !_birthday)
+          _NumberedBoxesRow(
+            count: _boxCount,
+            controller: _boxController,
+            focusNode: _boxFocus,
+            onEnable: () => _setBoxCount(8, focus: true),
+            onStep: (delta) => _setBoxCount(_resolvedBoxCount() + delta),
+            onClear: () => _setBoxCount(0),
+            onSubmitted: _save,
+          ),
         Fold(open: !_birthday, child: _repeatRow()),
         const SizedBox(height: 16),
       ],
@@ -696,7 +753,89 @@ class _EditTaskDialogState extends State<_EditTaskDialog> with _DetailPages {
   }
 }
 
-/// Names a subtask, and sets whether its task numbers all its subtasks.
+/// Result from [_SubtaskDialog]: either a single subtask ([batchCount] null)
+/// or a batch of bare numbered tick boxes ([batchCount] >= 2).
+typedef _SubtaskResult = ({String text, bool numbered, String? note, int? batchCount});
+
+/// A task's numbered boxes row in Edit task: "Add numbered boxes", or an
+/// inline stepper and count field with a cross to clear them.
+class _NumberedBoxesRow extends StatelessWidget {
+  const _NumberedBoxesRow({
+    required this.count,
+    required this.controller,
+    required this.focusNode,
+    required this.onEnable,
+    required this.onStep,
+    required this.onClear,
+    required this.onSubmitted,
+  });
+
+  final int count;
+  final TextEditingController controller;
+  final FocusNode focusNode;
+  final VoidCallback onEnable;
+  final ValueChanged<int> onStep;
+  final VoidCallback onClear;
+  final VoidCallback onSubmitted;
+
+  @override
+  Widget build(BuildContext context) {
+    if (count == 0) {
+      return _DetailRow(
+        icon: Icons.format_list_numbered_rounded,
+        label: 'Add numbered boxes',
+        onPressed: onEnable,
+      );
+    }
+    final p = context.palette;
+    final label = Theme.of(context).textTheme.labelLarge!;
+    final accent = Theme.of(context).colorScheme.primary;
+    return Row(
+      children: [
+        Expanded(
+          child: Container(
+            height: _detailRowHeight,
+            padding: const EdgeInsets.fromLTRB(12, 0, 8, 0),
+            child: Row(
+              children: [
+                Icon(Icons.format_list_numbered_rounded, size: 18, color: accent),
+                const SizedBox(width: 8),
+                _TaskAction(tooltip: 'Fewer', icon: Icons.remove_rounded, onPressed: () => onStep(-1)),
+                SizedBox(
+                  width: 38,
+                  child: TextField(
+                    controller: controller,
+                    focusNode: focusNode,
+                    textAlign: TextAlign.center,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(2)],
+                    style: label.copyWith(color: accent),
+                    cursorColor: p.accent,
+                    decoration: const InputDecoration(
+                      isDense: true,
+                      border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      filled: false,
+                      contentPadding: EdgeInsets.zero,
+                    ),
+                    onSubmitted: (_) => onSubmitted(),
+                  ),
+                ),
+                _TaskAction(tooltip: 'More', icon: Icons.add_rounded, onPressed: () => onStep(1)),
+                const SizedBox(width: 6),
+                Text('numbered boxes', style: label.copyWith(color: p.inkMuted)),
+              ],
+            ),
+          ),
+        ),
+        _TaskAction(tooltip: 'Remove numbered boxes', icon: Icons.close_rounded, onPressed: onClear),
+      ],
+    );
+  }
+}
+
+/// Names a subtask, or when adding, creates a batch of numbered tick boxes.
 class _SubtaskDialog extends StatefulWidget {
   const _SubtaskDialog({required this.text, required this.numbered, this.note});
   final String text;
@@ -708,74 +847,204 @@ class _SubtaskDialog extends StatefulWidget {
 
 class _SubtaskDialogState extends State<_SubtaskDialog> {
   late final _text = TextEditingController(text: widget.text);
+  final _countController = TextEditingController(text: '8');
+  final _textFocus = FocusNode();
+  final _countFocus = FocusNode();
   late bool _numbered = widget.numbered;
   late String? _note = widget.note;
+  bool _batch = false;
+
+  bool get _adding => widget.text.isEmpty;
+
+  int get _parsedCount => (int.tryParse(_countController.text.trim()) ?? 8).clamp(2, 50);
+
+  void _setCount(int value) {
+    final clamped = value.clamp(2, 50);
+    setState(() {
+      _countController.text = '$clamped';
+      _countController.selection = TextSelection(baseOffset: 0, extentOffset: _countController.text.length);
+    });
+  }
+
+  void _switchMode(bool batch) {
+    if (_batch == batch) return;
+    setState(() => _batch = batch);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (batch) {
+        _countController.selection = TextSelection(baseOffset: 0, extentOffset: _countController.text.length);
+        _countFocus.requestFocus();
+      } else {
+        _textFocus.requestFocus();
+      }
+    });
+  }
+
   void _save() {
+    if (_batch) {
+      Navigator.pop<_SubtaskResult>(context, (text: '', numbered: true, note: null, batchCount: _parsedCount));
+      return;
+    }
     if (_text.text.trim().isNotEmpty) {
-      Navigator.pop(context, (text: _text.text.trim(), numbered: _numbered, note: _note));
+      Navigator.pop<_SubtaskResult>(context, (text: _text.text.trim(), numbered: _numbered, note: _note, batchCount: null));
     }
   }
 
   @override
   void dispose() {
     _text.dispose();
+    _countController.dispose();
+    _textFocus.dispose();
+    _countFocus.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => ConfirmOnEnter(
-    onConfirm: _save,
-    child: AppAlertDialog(
-      title: widget.text.isEmpty ? 'Add subtask' : 'Edit subtask',
-      content: SizedBox(
-        width: 340,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            TextField(
-              inputFormatters: const [NoteInputFormatter()],
-              controller: _text,
-              autofocus: true,
-              minLines: 1,
-              maxLines: 4,
-              decoration: const InputDecoration(labelText: 'Subtask'),
-              onSubmitted: (_) => _save(),
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    Widget tab(String label, bool active, VoidCallback onTap) => Expanded(
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: AnimatedContainer(
+            duration: context.themed(Motion.hover),
+            curve: Motion.hoverCurve,
+            padding: const EdgeInsets.symmetric(vertical: 7),
+            decoration: BoxDecoration(
+              color: active ? p.tile : Colors.transparent,
+              borderRadius: BorderRadius.circular(10),
             ),
-            const SizedBox(height: 8),
-            _NoteRow(
-              name: () => _text.text.trim().isEmpty ? 'Subtask' : _text.text.trim(),
-              note: _note,
-              onChanged: (note) => setState(() => _note = note),
+            alignment: Alignment.center,
+            child: Text(
+              label,
+              style: TextStyle(
+                fontFamily: Fonts.ui,
+                fontSize: 13,
+                fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+                color: active ? p.ink : p.inkMuted,
+              ),
             ),
-            const SizedBox(height: 8),
-            MouseRegion(
-              cursor: SystemMouseCursors.click,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => setState(() => _numbered = !_numbered),
-                child: Row(
+          ),
+        ),
+      ),
+    );
+
+    return ConfirmOnEnter(
+      onConfirm: _save,
+      child: AppAlertDialog(
+        title: _adding ? 'Add subtask' : 'Edit subtask',
+        content: SizedBox(
+          width: 340,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (_adding) ...[
+                Container(
+                  padding: const EdgeInsets.all(3),
+                  decoration: BoxDecoration(
+                    color: p.empty.withValues(alpha: 0.55),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Row(
+                    children: [
+                      tab('Subtask', !_batch, () => _switchMode(false)),
+                      tab('Numbered boxes', _batch, () => _switchMode(true)),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
+              ],
+              if (_batch) ...[
+                Row(
                   children: [
                     Expanded(
                       child: Text(
-                        'Number the subtasks',
-                        style: TextStyle(fontFamily: Fonts.ui, fontSize: 14, color: context.palette.ink),
+                        'How many boxes?',
+                        style: TextStyle(fontFamily: Fonts.ui, fontSize: 14, color: p.ink),
                       ),
                     ),
-                    SettingToggle(on: _numbered),
+                    _TaskAction(tooltip: 'Fewer', icon: Icons.remove_rounded, onPressed: () => _setCount(_parsedCount - 1)),
+                    SizedBox(
+                      width: 48,
+                      child: TextField(
+                        controller: _countController,
+                        focusNode: _countFocus,
+                        textAlign: TextAlign.center,
+                        keyboardType: TextInputType.number,
+                        inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(2)],
+                        style: TextStyle(fontFamily: Fonts.ui, fontSize: 16, fontWeight: FontWeight.w600, color: p.ink),
+                        cursorColor: p.accent,
+                        decoration: InputDecoration(
+                          isDense: true,
+                          filled: true,
+                          fillColor: p.empty.withValues(alpha: 0.5),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10),
+                            borderSide: BorderSide.none,
+                          ),
+                          contentPadding: const EdgeInsets.symmetric(vertical: 8),
+                        ),
+                        onSubmitted: (_) => _save(),
+                      ),
+                    ),
+                    _TaskAction(tooltip: 'More', icon: Icons.add_rounded, onPressed: () => _setCount(_parsedCount + 1)),
                   ],
                 ),
-              ),
-            ),
-          ],
+                const SizedBox(height: 8),
+                Text(
+                  'Adds a compact row of numbered tick boxes (2–50).',
+                  style: TextStyle(fontFamily: Fonts.body, fontSize: 12, color: p.inkMuted),
+                ),
+              ] else ...[
+                TextField(
+                  inputFormatters: const [NoteInputFormatter()],
+                  controller: _text,
+                  focusNode: _textFocus,
+                  autofocus: true,
+                  minLines: 1,
+                  maxLines: 4,
+                  decoration: const InputDecoration(labelText: 'Subtask'),
+                  onSubmitted: (_) => _save(),
+                ),
+                const SizedBox(height: 8),
+                _NoteRow(
+                  name: () => _text.text.trim().isEmpty ? 'Subtask' : _text.text.trim(),
+                  note: _note,
+                  onChanged: (note) => setState(() => _note = note),
+                ),
+                const SizedBox(height: 8),
+                MouseRegion(
+                  cursor: SystemMouseCursors.click,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => setState(() => _numbered = !_numbered),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'Number the subtasks',
+                            style: TextStyle(fontFamily: Fonts.ui, fontSize: 14, color: p.ink),
+                          ),
+                        ),
+                        SettingToggle(on: _numbered),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
         ),
+        actions: [
+          DialogDismiss(label: 'Cancel', onPressed: () => Navigator.pop(context)),
+          DialogConfirm(label: _batch ? 'Add' : 'Save', onPressed: _save),
+        ],
       ),
-      actions: [
-        DialogDismiss(label: 'Cancel', onPressed: () => Navigator.pop(context)),
-        DialogConfirm(label: 'Save', onPressed: _save),
-      ],
-    ),
-  );
+    );
+  }
 }
 
 /// A task's or subtask's note in its editor, on a line like the time's:

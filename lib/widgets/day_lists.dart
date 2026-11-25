@@ -314,6 +314,7 @@ void _addDue(
   bool birthday = false,
   int reminders = 0,
   String? location,
+  List<TodoSubtask> subtasks = const [],
   bool allowSmart = true,
 }) {
   // Due later this week files under This week, anything after under This
@@ -327,6 +328,7 @@ void _addDue(
     birthday: birthday,
     reminders: reminders,
     location: location,
+    subtasks: subtasks,
     allowSmart: allowSmart,
   );
 }
@@ -380,6 +382,7 @@ void _addChosen(
   final reminders = Reminder.allowed(choice.reminders | parsed.reminders, birthday: birthday, time: time);
   final rule = choice.repeat?.rule ?? parsed.repeat ?? (birthday ? const RepeatRule.yearly(1) : null);
   final until = choice.repeat != null ? choice.repeat!.until : (parsed.repeat != null ? parsed.until : null);
+  final subtasks = parsed.count != null ? TodoSubtask.numberedBoxes(parsed.count!) : const <TodoSubtask>[];
 
   if (rule != null) {
     state.addRepeat(
@@ -391,6 +394,7 @@ void _addChosen(
       birthday: birthday,
       reminders: reminders,
       location: location,
+      subtasks: subtasks,
     );
   } else {
     _addDue(
@@ -401,6 +405,7 @@ void _addChosen(
       birthday: birthday,
       reminders: reminders,
       location: location,
+      subtasks: subtasks,
       allowSmart: false,
     );
   }

@@ -73,6 +73,7 @@ mixin _Todos on ChangeNotifier {
     bool birthday = false,
     int reminders = 0,
     String? location,
+    List<TodoSubtask> subtasks = const [],
     bool allowSmart = true,
   }) {
     if (allowSmart) {
@@ -88,6 +89,9 @@ mixin _Todos on ChangeNotifier {
       time = birthday ? null : (time ?? parsed.minutes);
       location ??= parsed.location;
       reminders = Reminder.allowed(reminders | parsed.reminders, birthday: birthday, time: time);
+      if (subtasks.isEmpty && parsed.count != null) {
+        subtasks = TodoSubtask.numberedBoxes(parsed.count!);
+      }
       final rule = parsed.repeat ?? (!explicitBirthday && birthday ? const RepeatRule.yearly(1) : null);
       if (rule != null) {
         addRepeat(
@@ -99,11 +103,21 @@ mixin _Todos on ChangeNotifier {
           birthday: birthday,
           location: location,
           reminders: reminders,
+          subtasks: subtasks,
         );
         return;
       }
     }
-    addTodo(scope, text, dueDate: dueDate, time: time, birthday: birthday, reminders: reminders, location: location);
+    addTodo(
+      scope,
+      text,
+      dueDate: dueDate,
+      time: time,
+      birthday: birthday,
+      reminders: reminders,
+      location: location,
+      subtasks: subtasks,
+    );
   }
 
   void addTodo(
@@ -115,6 +129,7 @@ mixin _Todos on ChangeNotifier {
     bool birthday = false,
     int reminders = 0,
     String? location,
+    List<TodoSubtask> subtasks = const [],
   }) {
     final target = day ?? today;
     if (text.trim().isEmpty || !canEditDay(target)) return;
@@ -122,6 +137,9 @@ mixin _Todos on ChangeNotifier {
     if (target == today) {
       final item = store.addTodo(scope, today, value);
       todos[scope] = [...todos[scope]!, item];
+      if (subtasks.isNotEmpty) {
+        store.setTodoSubtasks(scope, item, subtasks, today, today: today);
+      }
       if (dueDate != null || time != null || birthday || reminders != 0 || location != null) {
         store.editTodo(
           item.id,
@@ -137,6 +155,8 @@ mixin _Todos on ChangeNotifier {
         store.promoteDueTodos(today, earliest: today);
         store.rollTomorrowToToday(dateKey(today));
         _reloadTodos();
+      } else if (subtasks.isNotEmpty) {
+        _reloadTodos();
       }
     } else if (scope == TodoScope.tomorrow) {
       final item = store.addPastTomorrowTodo(
@@ -149,6 +169,9 @@ mixin _Todos on ChangeNotifier {
         reminders: reminders,
         location: location,
       );
+      if (subtasks.isNotEmpty) {
+        store.setTodoSubtasks(scope, item, subtasks, target, today: today);
+      }
       if (reminders != 0 || time != null || birthday) {
         _quietReminders((uid) => uid == item.uid);
       }
@@ -158,6 +181,7 @@ mixin _Todos on ChangeNotifier {
         scope,
         target,
         text: value,
+        subtasks: subtasks.isEmpty ? null : TodoSubtask.encode(subtasks),
         dueDate: dueDate,
         time: time,
         birthday: birthday,
@@ -454,6 +478,7 @@ mixin _Todos on ChangeNotifier {
     bool birthday = false,
     int reminders = 0,
     String? location,
+    List<TodoSubtask> subtasks = const [],
   }) {
     if (text.trim().isEmpty) return;
     final repeat = store.addRepeat(
@@ -465,6 +490,7 @@ mixin _Todos on ChangeNotifier {
       birthday: birthday,
       reminders: reminders,
       location: location,
+      subtasks: subtasks,
     );
     _startDay();
     _quietReminders(_timesOf(repeat.uid));

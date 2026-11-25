@@ -95,6 +95,140 @@ class _CheckPainter extends CustomPainter {
   bool shouldRepaint(_CheckPainter old) => old.palette != palette || old.fill != fill || old.hover != hover;
 }
 
+/// A compact wrapping row of numbered tick circles for bare numbered subtasks.
+class _NumberedBoxStrip extends StatelessWidget {
+  const _NumberedBoxStrip({
+    required this.subtasks,
+    required this.readOnly,
+    required this.onToggle,
+  });
+
+  final List<TodoSubtask> subtasks;
+  final bool readOnly;
+  final void Function(int index) onToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      children: [
+        for (final (i, sub) in subtasks.indexed)
+          _NumberedCircle(
+            number: i + 1,
+            done: sub.done,
+            readOnly: readOnly,
+            onToggle: () => onToggle(i),
+          ),
+      ],
+    );
+  }
+}
+
+/// One numbered tick circle in a compact numbered strip.
+class _NumberedCircle extends StatefulWidget {
+  const _NumberedCircle({
+    required this.number,
+    required this.done,
+    required this.readOnly,
+    required this.onToggle,
+  });
+
+  final int number;
+  final bool done;
+  final bool readOnly;
+  final VoidCallback onToggle;
+
+  @override
+  State<_NumberedCircle> createState() => _NumberedCircleState();
+}
+
+class _NumberedCircleState extends State<_NumberedCircle> with _HoverUnlessDragging {
+  bool _pressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final done = widget.done;
+    final size = MediaQuery.textScalerOf(context).scale(26).clamp(26.0, 36.0);
+    final circle = Focus(
+      canRequestFocus: !widget.readOnly,
+      onFocusChange: (focused) {
+        if (_focused != focused) setState(() => _focused = focused);
+      },
+      onKeyEvent: widget.readOnly
+          ? null
+          : (node, event) {
+              if (node.hasPrimaryFocus &&
+                  event is KeyDownEvent &&
+                  (event.logicalKey == LogicalKeyboardKey.enter || event.logicalKey == LogicalKeyboardKey.space)) {
+                widget.onToggle();
+                return KeyEventResult.handled;
+              }
+              return KeyEventResult.ignored;
+            },
+      child: MouseRegion(
+        cursor: widget.readOnly ? MouseCursor.defer : SystemMouseCursors.click,
+        onEnter: widget.readOnly ? null : (_) => setState(() => _pointer = true),
+        onExit: widget.readOnly
+            ? null
+            : (_) => setState(() {
+                _pointer = false;
+                _pressed = false;
+              }),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTapDown: widget.readOnly ? null : (_) => setState(() => _pressed = true),
+          onTapUp: widget.readOnly ? null : (_) => setState(() => _pressed = false),
+          onTapCancel: widget.readOnly ? null : () => setState(() => _pressed = false),
+          onTap: widget.readOnly ? null : widget.onToggle,
+          child: PressScale(
+            hover: _hover,
+            pressed: _pressed,
+            lift: 1.08,
+            dip: 0.88,
+            child: AnimatedContainer(
+              duration: context.themed(Motion.click),
+              curve: Motion.clickCurve,
+              width: size,
+              height: size,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: done
+                    ? p.done
+                    : _hover
+                    ? p.accent.withValues(alpha: 0.12)
+                    : Colors.transparent,
+                border: Border.all(
+                  width: 1.4,
+                  color: done
+                      ? p.done
+                      : _hover
+                      ? p.accent.withValues(alpha: 0.65)
+                      : p.inkMuted.withValues(alpha: 0.36),
+                ),
+              ),
+              alignment: Alignment.center,
+              child: done
+                  ? Icon(Icons.check_rounded, size: size * 0.56, color: p.onAccent)
+                  : Text(
+                      '${widget.number}',
+                      style: _timeStyle(p).copyWith(
+                        fontSize: 11.5,
+                        height: 1,
+                        color: _hover ? p.accent : p.inkMuted,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+            ),
+          ),
+        ),
+      ),
+    );
+    return done ? PixelTooltip(message: '#${widget.number}', child: circle) : circle;
+  }
+}
+
 /// A subtask being dragged to a new place in its task.
 class _SubtaskDrag {
   const _SubtaskDrag(this.itemId, this.index);

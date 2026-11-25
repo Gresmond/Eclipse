@@ -239,7 +239,8 @@ class TaskDetailsMenu extends StatelessWidget {
       itemBuilder: (_) => [
         const PopupMenuItem(value: -2, child: Text('Edit task')),
         const PopupMenuItem(value: -1, child: Text('Add subtask')),
-        for (final (i, sub) in item.subtasks.indexed) PopupMenuItem(value: i, child: Text('Edit ${sub.text}')),
+        if (!item.compactNumbered)
+          for (final (i, sub) in item.subtasks.indexed) PopupMenuItem(value: i, child: Text('Edit ${sub.text}')),
         const PopupMenuItem(value: -3, child: Text('Delete task')),
       ],
       onSelected: (index) async {
@@ -252,25 +253,34 @@ class TaskDetailsMenu extends StatelessWidget {
           return;
         }
         final sub = index < 0 ? null : item.subtasks[index];
-        final result = await showAppDialog<({String text, bool numbered, String? note})>(
+        final result = await showAppDialog<_SubtaskResult>(
           context: context,
           builder: (_) => _SubtaskDialog(text: sub?.text ?? '', numbered: item.numbered, note: sub?.note),
         );
-        if (result == null || !context.mounted || result.text.trim().isEmpty) return;
+        if (result == null || !context.mounted) return;
         final current = make?.call() ?? item;
-        final children = [for (final child in current.subtasks) child.copyWith(numbered: result.numbered)];
-        final edited = TodoSubtask(
-          result.text.trim(),
-          done: sub?.done ?? false,
-          numbered: result.numbered,
-          note: result.note,
-        );
-        if (index < 0) {
-          children.add(edited);
-        } else if (index < children.length && current.subtasks[index].text == sub?.text) {
-          children[index] = edited;
+        final List<TodoSubtask> children;
+        if (result.batchCount case final count?) {
+          children = [
+            for (final child in current.subtasks) child.copyWith(numbered: true),
+            ...TodoSubtask.numberedBoxes(count),
+          ];
         } else {
-          return;
+          if (result.text.trim().isEmpty) return;
+          children = [for (final child in current.subtasks) child.copyWith(numbered: result.numbered)];
+          final edited = TodoSubtask(
+            result.text.trim(),
+            done: sub?.done ?? false,
+            numbered: result.numbered,
+            note: result.note,
+          );
+          if (index < 0) {
+            children.add(edited);
+          } else if (index < children.length && current.subtasks[index].text == sub?.text) {
+            children[index] = edited;
+          } else {
+            return;
+          }
         }
         final repeat = state.repeatOf(current);
         if (repeat != null) {
@@ -404,6 +414,11 @@ class PhonePlan extends StatelessWidget {
                               ),
                               if (item.note case final note?)
                                 Text(note, maxLines: 3, overflow: TextOverflow.ellipsis, style: mutedStyle),
+                              if (item.compactNumbered)
+                                Text(
+                                  '${item.subtasks.where((s) => s.done).length} of ${item.subtasks.length} complete',
+                                  style: mutedStyle,
+                                ),
                             ],
                           ),
                         ),
@@ -413,49 +428,89 @@ class PhonePlan extends StatelessWidget {
                   ),
                 ),
               ),
-              for (final (j, sub) in item.subtasks.indexed)
+              if (item.compactNumbered && !item.done)
                 Padding(
-                  padding: const EdgeInsets.only(left: 38),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(12),
-                    onTap: () {
-                      HapticFeedback.selectionClick();
-                      unawaited(toggleSubtask(scope, item, j, make));
-                    },
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(minHeight: 40),
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 18,
-                            height: 18,
+                  padding: const EdgeInsets.fromLTRB(38, 0, 8, 8),
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final (j, sub) in item.subtasks.indexed)
+                        InkWell(
+                          borderRadius: BorderRadius.circular(15),
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            unawaited(toggleSubtask(scope, item, j, make));
+                          },
+                          child: Container(
+                            width: 30,
+                            height: 30,
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
                               color: sub.done ? p.done : Colors.transparent,
-                              border: sub.done ? null : Border.all(color: p.inkMuted, width: 1.5),
+                              border: sub.done ? null : Border.all(color: p.inkMuted.withValues(alpha: 0.45), width: 1.5),
                             ),
-                            child: sub.done ? Icon(Icons.check_rounded, size: 12, color: p.onDone) : null,
+                            alignment: Alignment.center,
+                            child: sub.done
+                                ? Icon(Icons.check_rounded, size: 16, color: p.onDone)
+                                : Text(
+                                    '${j + 1}',
+                                    style: TextStyle(
+                                      fontFamily: Fonts.taskTime,
+                                      fontSize: 12,
+                                      color: p.inkMuted,
+                                      fontFeatures: const [FontFeature.tabularFigures()],
+                                    ),
+                                  ),
                           ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 6),
-                              child: Text(
-                                sub.text,
-                                style: bodyStyle.copyWith(
-                                  fontSize: 14,
-                                  color: sub.done ? p.inkMuted : p.ink,
-                                  decoration: sub.done ? TextDecoration.lineThrough : null,
-                                  decorationColor: p.inkMuted.withValues(alpha: 0.45),
+                        ),
+                    ],
+                  ),
+                )
+              else if (!item.compactNumbered)
+                for (final (j, sub) in item.subtasks.indexed)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 38),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        unawaited(toggleSubtask(scope, item, j, make));
+                      },
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: 40),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 18,
+                              height: 18,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: sub.done ? p.done : Colors.transparent,
+                                border: sub.done ? null : Border.all(color: p.inkMuted, width: 1.5),
+                              ),
+                              child: sub.done ? Icon(Icons.check_rounded, size: 12, color: p.onDone) : null,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(vertical: 6),
+                                child: Text(
+                                  sub.text,
+                                  style: bodyStyle.copyWith(
+                                    fontSize: 14,
+                                    color: sub.done ? p.inkMuted : p.ink,
+                                    decoration: sub.done ? TextDecoration.lineThrough : null,
+                                    decorationColor: p.inkMuted.withValues(alpha: 0.45),
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ),
-                ),
             ],
           ),
         ),

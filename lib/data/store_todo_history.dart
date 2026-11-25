@@ -192,6 +192,7 @@ extension StoreTodoHistory on Store {
     DateTime day, {
     TodoItem? item,
     String? text,
+    String? subtasks,
     bool? done,
     DateTime? dueDate,
     int? time,
@@ -206,6 +207,7 @@ extension StoreTodoHistory on Store {
         day,
         item: item,
         text: text,
+        subtasks: subtasks,
         done: done,
         dueDate: dueDate,
         time: time,

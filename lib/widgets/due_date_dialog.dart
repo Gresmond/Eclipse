@@ -239,6 +239,7 @@ class _DueDateDialogState extends State<_DueDateDialog> with _DetailPages {
                           ? 0
                           : Reminder.allowed(parsed.reminders, birthday: effectiveBirthday, time: effectiveTime),
                       birthday: _birthday ? false : parsed.birthday,
+                      count: parsed.count,
                     );
                     final preview = _SmartAddPreview(parsed: filtered, today: state.today, raw: _name.text);
                     return preview.hasTags ? preview : const SizedBox.shrink();
