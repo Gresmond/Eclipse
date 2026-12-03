@@ -7,6 +7,7 @@ extension StoreTodos on Store {
   /// a tick yet can't overwrite it by carrying the task forward.
   Map<TodoScope, List<TodoItem>> startDay(DateTime day) => local(day: dateKey(day), () {
     captureTodoBaseline(day);
+    completePastBirthdays(day);
     promoteDueTodos(day);
     rollTomorrowToToday(dateKey(day));
     final lists = <TodoScope, List<TodoItem>>{};
@@ -84,6 +85,42 @@ extension StoreTodos on Store {
     ).first['day'];
     final day = DateTime.tryParse(first as String? ?? '');
     return day == null || day.isAfter(today) ? today : day;
+  }
+
+  /// Auto-completes open birthdays without subtasks once their day has passed,
+  /// on that day's Today list, so they don't carry forward.
+  int completePastBirthdays(DateTime today) {
+    return transaction(() {
+      final rows = _db.select("SELECT * FROM todos WHERE done = 0 AND category = 'birthday'");
+      var changed = 0;
+      for (final r in rows) {
+        if (TodoSubtask.decode(r['subtasks'] as String?).isNotEmpty) continue;
+        final day = _birthdayDay(r);
+        if (day == null) continue;
+        final since = DateTime.tryParse(r['since'] as String? ?? '');
+        final completeDay = since != null && day.isBefore(since) ? since : day;
+        if (!completeDay.isBefore(today)) continue;
+        _db.execute(
+          'UPDATE todos SET done = 1, done_at = NULL, scope = ?, period = ?, '
+          'return_scope = NULL, return_to_tomorrow = 0, defer_promotion_day = NULL WHERE id = ?',
+          [TodoScope.today.name, dateKey(completeDay), r['id']],
+        );
+        _recordTodos(_db.select('SELECT * FROM todos WHERE id = ?', [r['id']]), completeDay);
+        changed++;
+      }
+      return changed;
+    });
+  }
+
+  DateTime? _birthdayDay(Row r) {
+    if (DateTime.tryParse(r['due_date'] as String? ?? '') case final due?) return due;
+    final period = DateTime.tryParse(r['period'] as String? ?? '');
+    if (period == null) return null;
+    return switch (r['scope']) {
+      'today' => period,
+      'tomorrow' => DateTime(period.year, period.month, period.day + 1),
+      _ => null,
+    };
   }
 
   /// Rolls unfinished to-dos from earlier days' 'tomorrow' list into today's

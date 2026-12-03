@@ -425,7 +425,7 @@ class _TaskRow extends StatelessWidget {
                   SizedBox(
                     width: 26,
                     height: 26,
-                    child: Icon(Icons.cake_rounded, size: 18, color: p.accent),
+                    child: Icon(Icons.cake_rounded, size: 18, color: task.done ? p.inkMuted : p.accent),
                   )
                 else
                   Container(

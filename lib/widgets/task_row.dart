@@ -545,7 +545,7 @@ class _TodoRowState extends State<_TodoRow> with _HoverUnlessDragging {
                           if (item.birthday)
                             SizedBox.square(
                               dimension: MediaQuery.textScalerOf(context).scale(20),
-                              child: Center(child: Icon(_birthdayIcon, size: 18, color: p.accent)),
+                              child: Center(child: Icon(_birthdayIcon, size: 18, color: done ? p.inkMuted : p.accent)),
                             )
                           else
                             _Check(done: done, hover: _hover, pressed: _pressed),
