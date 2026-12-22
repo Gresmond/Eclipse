@@ -6,8 +6,8 @@ extension StoreTodos on Store {
   /// makes them itself from the edits it has, so one that hasn't heard of
   /// a tick yet can't overwrite it by carrying the task forward.
   Map<TodoScope, List<TodoItem>> startDay(DateTime day) => local(day: dateKey(day), () {
-    captureTodoBaseline(day);
     completePastBirthdays(day);
+    captureTodoBaseline(day);
     promoteDueTodos(day);
     rollTomorrowToToday(dateKey(day));
     final lists = <TodoScope, List<TodoItem>>{};

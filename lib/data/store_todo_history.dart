@@ -177,10 +177,7 @@ extension StoreTodoHistory on Store {
       );
       _recordTodos(_db.select('SELECT * FROM todos WHERE uid = ?', [item.uid]), today);
       if (!done) {
-        local(day: dateKey(today), () {
-          promoteDueTodos(today, earliest: today);
-          rollTomorrowToToday(dateKey(today));
-        });
+        startDay(today);
       }
     });
   }

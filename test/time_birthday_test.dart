@@ -139,4 +139,36 @@ void main() {
     expect(carried.single.subtasks.single.text, 'Call Alex');
   });
 
+  test('unticking a past task after sync does not resurrect completed past birthdays into Today', () {
+    final store = Store.memory();
+    addTearDown(store.close);
+    final sync = SyncEngine(store, 'local');
+    final birthdayDay = DateTime(2026, 12, 7);
+    final yesterday = DateTime(2026, 12, 15);
+    final today = DateTime(2026, 12, 16);
+
+    // Birthday starts in the month list before its day, and a regular task is ticked yesterday.
+    final earlier = DateTime(2026, 12, 2);
+    store.addRepeat("Dad's birthday", const RepeatRule.yearly(1), birthdayDay, birthday: true);
+    store.makeRepeats(earlier);
+    final chore = store.addTodo(TodoScope.today, yesterday, 'Wash clothes');
+    final other = store.addTodo(TodoScope.today, yesterday, 'Airport pickup');
+    sync.flush();
+
+    // Opening on today auto-completes the past birthday and carries forward open tasks.
+    final opened = store.startDay(today)[TodoScope.today]!;
+    expect(opened.where((t) => t.birthday), isEmpty);
+
+    // Ticking a carried task marks a locally-moved row edited, then unticking a past task runs setPastTodoDone.
+    store.setTodoDone(other.id, true, day: today);
+    store.setPastTodoDone(TodoScope.today, yesterday, chore, true, today);
+    store.setPastTodoDone(TodoScope.today, yesterday, chore, false, today);
+
+    // The past birthday must stay completed on its own day and not reappear in Today.
+    final todayList = store.todos(TodoScope.today, dateKey(today));
+    expect(todayList.where((t) => t.birthday), isEmpty);
+    expect(todayList.map((t) => t.text), contains('Wash clothes'));
+    final onBirthday = store.todoListsOn(birthdayDay)[TodoScope.today]!;
+    expect(onBirthday.singleWhere((t) => t.birthday).done, isTrue);
+  });
 }
